@@ -262,24 +262,27 @@ enum GeofenceFormat {
 }
 
 impl GeofenceFormat {
-    /// Kebab-case names only: v1's camelCase and snake_case spellings, and its
-    /// silent fallback to `feature-collection`, are gone.
+    /// Reads a name the way v1 did: case-insensitive, with `-`, `_` or nothing
+    /// between the words, so the `featureCollection` and `feature_collection`
+    /// URLs in existing consumer configs keep working. v1's silent fallback to
+    /// `feature-collection` for an unknown name is gone: that is `None`.
     fn parse(name: &str) -> Option<Self> {
         use ReturnTypeArg::*;
-        Some(match name {
-            "alt-text" => Self::Standard(AltText),
+        let name = name.to_ascii_lowercase().replace('_', "-");
+        Some(match name.as_str() {
+            "alt-text" | "alttext" => Self::Standard(AltText),
             "text" => Self::Standard(Text),
-            "array" | "single-array" => Self::Standard(SingleArray),
-            "multi-array" => Self::Standard(MultiArray),
-            "struct" | "single-struct" => Self::Standard(SingleStruct),
-            "multi-struct" => Self::Standard(MultiStruct),
+            "array" | "single-array" | "singlearray" => Self::Standard(SingleArray),
+            "multi-array" | "multiarray" => Self::Standard(MultiArray),
+            "struct" | "single-struct" | "singlestruct" => Self::Standard(SingleStruct),
+            "multi-struct" | "multistruct" => Self::Standard(MultiStruct),
             "feature" => Self::Standard(Feature),
-            "feature-collection" => Self::Standard(FeatureCollection),
+            "feature-collection" | "featurecollection" => Self::Standard(FeatureCollection),
             "poracle" => Self::Standard(Poracle),
             "sql" => Self::Standard(Sql),
             "geometry" => Self::Geometry,
-            "geometry-vec" | "geometries" => Self::GeometryVec,
-            "feature-vec" => Self::FeatureVec,
+            "geometry-vec" | "geometryvec" | "geometries" => Self::GeometryVec,
+            "feature-vec" | "featurevec" => Self::FeatureVec,
             _ => return None,
         })
     }
@@ -455,7 +458,7 @@ mod tests {
     }
 
     #[test]
-    fn return_types_are_kebab_case_only() {
+    fn return_types_are_read_as_v1_read_them() {
         for known in [
             "alt-text",
             "text",
@@ -476,18 +479,38 @@ mod tests {
         ] {
             assert!(GeofenceFormat::parse(known).is_some(), "{known}");
         }
-        for old in [
+        // v1's camelCase, snake_case and joined spellings, in any case.
+        for spelling in [
             "featureCollection",
             "featurecollection",
             "feature_collection",
             "FEATURE-COLLECTION",
-            "altText",
-            "alttext",
-            "single_array",
-            "nonsense",
-            "",
+            "Feature_Collection",
         ] {
-            assert!(GeofenceFormat::parse(old).is_none(), "{old}");
+            assert!(
+                matches!(
+                    GeofenceFormat::parse(spelling),
+                    Some(GeofenceFormat::Standard(ReturnTypeArg::FeatureCollection))
+                ),
+                "{spelling}"
+            );
+        }
+        for v1 in [
+            "altText",
+            "alt_text",
+            "singleArray",
+            "multi_array",
+            "singleStruct",
+            "multiStruct",
+            "geometryVec",
+            "featureVec",
+            "feature_vec",
+        ] {
+            assert!(GeofenceFormat::parse(v1).is_some(), "{v1}");
+        }
+        // Unknown names no longer fall back to feature-collection.
+        for unknown in ["nonsense", "", "feature collection", "feature--collection"] {
+            assert!(GeofenceFormat::parse(unknown).is_none(), "{unknown}");
         }
     }
 

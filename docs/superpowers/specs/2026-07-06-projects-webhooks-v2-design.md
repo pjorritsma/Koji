@@ -252,11 +252,6 @@ Not scheduled yet. Recorded here so they aren't lost.
 - Creating a `dragonite` webhook without `method` is a 500 ("method is
   invalid: null"). The mode never uses `method`, so the create should
   default it, as `ping` does.
-- The v1 shim answers `GET /api/v1/geofence/feature-collection/{project}`
-  but not the camelCase `featureCollection` spelling, which v1 also served
-  and some consumer configs still use. Until the alias exists, a consumer moving to
-  v2 changes its URL to the hyphenated form; the query options
-  (`lowercase`, `group`, `space`, `parentreplace`) already work there.
 
 ## 13. Dragonite targets and project reads (2026-10-20)
 
