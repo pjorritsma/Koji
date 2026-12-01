@@ -27,7 +27,8 @@ where
 /// string ids; a strict `Option<u32>` made one string id fail the WHOLE
 /// `KojiMeta` deserialize, and the caller's `unwrap_or_default()` then silently
 /// discarded every sibling property (same S5c data-loss class the lenient
-/// `mode` deserializer exists for). Accept integers and numeric strings;
+/// `mode` deserializer exists for). Accept integers, whole floats (`68.0`, which
+/// is how a `number` geofence property reaches the wire) and numeric strings;
 /// anything else degrades to `None` instead of poisoning the struct.
 fn deserialize_u32_lenient<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
 where
@@ -35,10 +36,18 @@ where
 {
     let v = serde_json::Value::deserialize(deserializer)?;
     Ok(match &v {
-        serde_json::Value::Number(n) => n.as_u64().and_then(|n| u32::try_from(n).ok()),
+        serde_json::Value::Number(n) => n
+            .as_u64()
+            .or_else(|| whole_f64(n.as_f64()?))
+            .and_then(|n| u32::try_from(n).ok()),
         serde_json::Value::String(s) => s.parse::<u32>().ok(),
         _ => None,
     })
+}
+
+/// `f` as a `u64` when it is a non-negative whole number, else `None`.
+fn whole_f64(f: f64) -> Option<u64> {
+    (f.fract() == 0.0 && f >= 0.0 && f <= u64::MAX as f64).then_some(f as u64)
 }
 
 /// Keeps an explicit `null` as `Some(None)`; an absent key stays `None` through
@@ -146,6 +155,30 @@ mod tests {
         let meta: KojiMeta =
             serde_json::from_value(serde_json::json!({ "parent_id": "12" })).unwrap();
         assert_eq!(meta.parent_id, Some(12));
+    }
+
+    /// A `number` geofence property reaches the wire as a float (`68.0`). v1
+    /// read it as 68 (its Poracle output used it as the fence id); a strict
+    /// `as_u64` dropped it, so Poracle got the fence's position instead.
+    #[test]
+    fn whole_float_ids_parse_and_fractions_do_not() {
+        let meta: KojiMeta = serde_json::from_value(serde_json::json!({
+            "id": 68.0, "parent_id": 3.0, "name": "Ferwerd"
+        }))
+        .unwrap();
+        assert_eq!(meta.id, Some(68));
+        assert_eq!(meta.parent_id, Some(3));
+
+        for bad in [
+            serde_json::json!(68.5),
+            serde_json::json!(-1.0),
+            serde_json::json!(1e20),
+        ] {
+            let meta: KojiMeta =
+                serde_json::from_value(serde_json::json!({ "id": bad, "name": "x" })).unwrap();
+            assert_eq!(meta.id, None, "{bad}");
+            assert_eq!(meta.name.as_deref(), Some("x"));
+        }
     }
 
     /// Inbound geojson `properties` may carry a legacy 12-value RDM mode string

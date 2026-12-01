@@ -651,6 +651,21 @@ mod tests {
         assert_eq!(v[0]["path"][0], json!([48.0, 2.0]));
     }
 
+    /// A `number` property named `id` comes out of the db as a float (`68.0`).
+    /// v1 used it as the Poracle id; it must not fall back to the position.
+    #[test]
+    fn poracle_takes_an_id_property_written_as_a_float() {
+        let mut features = features();
+        features[1]
+            .properties
+            .as_mut()
+            .unwrap()
+            .insert("id".to_string(), json!(68.0));
+        let v = render_of("poracle", features);
+        assert_eq!(v[0]["id"], 1);
+        assert_eq!(v[1]["id"], 68);
+    }
+
     #[test]
     fn sql_filters_on_the_bounding_box_and_geometry() {
         let v = render("sql");
