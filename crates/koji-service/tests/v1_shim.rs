@@ -329,16 +329,9 @@ async fn geofence_route_needs_the_bearer_token() {
 }
 
 #[actix_web::test]
-async fn old_return_type_spellings_are_a_404_not_a_fallback() {
+async fn unknown_return_types_are_a_404_not_a_fallback() {
     let _s = Secret::set(TOKEN);
-    for rt in [
-        "featureCollection",
-        "featurecollection",
-        "feature_collection",
-        "FEATURE-COLLECTION",
-        "single_array",
-        "nonsense",
-    ] {
+    for rt in ["nonsense", "feature--collection", "features"] {
         let (status, v) = get(&format!("/api/v1/geofence/{rt}/consumer"), TOKEN).await;
         assert_eq!(status, 404, "{rt}");
         assert_failure(status, &v);
@@ -656,6 +649,27 @@ async fn text_labels_each_geofence() {
     assert!(text.starts_with("[Geofence 1]\n48,2\n48,2.1\n"), "{text}");
     assert!(text.contains("[Geofence 2]\n48.5,2.5\n"), "{text}");
     assert!(text.contains("[Geofence 3]\n48.8,2.8\n"), "{text}");
+}
+
+#[actix_web::test]
+async fn v1_return_type_spellings_answer_as_the_kebab_case_one() {
+    let _s = Secret::set(TOKEN);
+    let Some(r) = seeded(&[
+        &format!("{GET}/feature-collection/{{project}}"),
+        &format!("{GET}/featureCollection/{{project}}"),
+        &format!("{GET}/feature_collection/{{project}}"),
+        &format!("{GET}/FeatureCollection/{{project}}"),
+    ])
+    .await
+    else {
+        return;
+    };
+    let (status, kebab) = &r[0];
+    assert_geofence_envelope(*status, kebab);
+    for (status, v) in &r[1..] {
+        assert_eq!(*status, 200);
+        assert_eq!(v, kebab);
+    }
 }
 
 #[actix_web::test]
